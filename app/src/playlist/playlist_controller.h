@@ -36,6 +36,7 @@ class YouTubeCatalog;
 class QNetworkReply;
 class AppleMusic;
 class CatalogSource;
+class SoundCloud;
 
 class PlaylistController final : public QObject {
   Q_OBJECT
@@ -79,6 +80,7 @@ public:
     m_appleMusic = appleMusic;
     m_source = source;
   }
+  void setSoundCloud(SoundCloud *soundcloud) { m_soundcloud = soundcloud; }
   Q_INVOKABLE void fetchNextPage();
   Q_INVOKABLE void retry();
   Q_INVOKABLE void clear();
@@ -152,6 +154,7 @@ private:
   bool m_pagesUnpublished{false};
   QSet<QString> m_loadedContinuations;
   quint64 m_requestId{0};
+  SoundCloud *m_soundcloud{nullptr};
   quint64 m_artworkGeneration{0};
   quint64 m_collageGeneration{0};
   bool m_loading{false};

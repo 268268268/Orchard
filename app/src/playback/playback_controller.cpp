@@ -173,11 +173,11 @@ PlaybackController::PlaybackController(YouTubeProvider *provider,
   // Label lookups and whole-song scans run ahead of playback: current track first, then the queue.
   auto rescan = [this] {
     QVariantList tracks;
-    // Local and Apple Music songs have no YouTube Music audio to look up or scan.
-    if (!m_track.isEmpty() && !local::isLocalTrack(m_track) && !isAppleTrack(m_track))
+    // Local, Apple Music and SoundCloud songs have no YouTube Music audio to look up or scan.
+    if (!m_track.isEmpty() && !local::isLocalTrack(m_track) && !isAppleTrack(m_track) && !isSoundCloudTrack(m_track))
       tracks.append(m_track);
     for (const QVariant &queued : m_queue.mid(0, 25)) {
-      if (!local::isLocalTrack(queued.toMap()) && !isAppleTrack(queued.toMap()))
+      if (!local::isLocalTrack(queued.toMap()) && !isAppleTrack(queued.toMap()) && !isSoundCloudTrack(queued.toMap()))
         tracks.append(queued);
     }
     m_slop.scan(tracks);

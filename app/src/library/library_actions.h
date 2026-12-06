@@ -32,6 +32,7 @@ class AuthManager;
 class CatalogSource;
 class HomeController;
 class PlaybackController;
+class SoundCloud;
 class YouTubeProvider;
 
 // Likes and playlist additions. Every YouTube write targets the video id playback
@@ -72,6 +73,7 @@ public:
   Q_INVOKABLE void removeFromPlaylist(const QVariantMap &track, const QString &playlistId,
                                       const QString &title);
   void setAppleMusic(AppleMusic *appleMusic, CatalogSource *source);
+  void setSoundCloud(SoundCloud *soundcloud);
 
 signals:
   void likeChanged();
@@ -91,6 +93,9 @@ private:
   [[nodiscard]] bool appleSignedIn() const;
   // Runs an Apple Music library call whose answer arrives through receive() or fail().
   quint64 appleRequest(const QString &method, const QJsonObject &payload, const QString &likeKey = {});
+  quint64 soundcloudRequest(const QString &method, const QJsonObject &payload, const QString &likeKey = {});
+  [[nodiscard]] bool isSoundCloudTrack(const QVariantMap &track) const;
+  [[nodiscard]] bool soundcloudSignedIn() const;
   void requestLikeStatus();
   QJsonObject payloadFor(const QVariantMap &track) const;
   void receive(quint64 requestId, const QJsonValue &result);
@@ -102,8 +107,11 @@ private:
   HomeController *m_home;
   AppleMusic *m_appleMusic{nullptr};
   CatalogSource *m_source{nullptr};
+  SoundCloud *m_soundcloud{nullptr};
   quint64 m_appleRequests{0};
   bool m_appleConnected{false};
+  bool m_soundcloudConnected{false};
+  bool m_saveToSoundCloud{false};
   QString m_trackId;
   QString m_likeVideoId;
   QString m_likeSetTrackId;

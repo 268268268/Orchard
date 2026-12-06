@@ -3,6 +3,7 @@
 """Build and stage the adaptive worker after Cargo has finished with the core."""
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,10 @@ def main() -> None:
     parser.add_argument("--source-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+
+    if os.environ.get("ORCHARD_SKIP_ADAPTIVE_BUILD") == "1":
+        args.output.touch()
+        return
 
     # ort-sys copy-dylibs symlinks into <dir>/{examples,deps} for the profile dir and, with
     # Cargo's per-package build layout, for build/ as well.

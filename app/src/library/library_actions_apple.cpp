@@ -21,6 +21,8 @@
 
 #include "integrations/apple_music.h"
 #include "integrations/catalog_source.h"
+#include "integrations/soundcloud.h"
+#include "playback/playback_controller.h"
 
 #include <QPointer>
 
@@ -56,6 +58,52 @@ quint64 LibraryActions::appleRequest(const QString &method, const QJsonObject &p
   m_appleMusic->libraryAction(method, payload,
                               [self = QPointer(this), id, likeKey](const QJsonObject &result, const QString &error) {
     // Queued, so the caller has stored the id before the answer is matched against it.
+    QMetaObject::invokeMethod(self, [self, id, likeKey, result, error] {
+      if (!self) return;
+      if (!error.isEmpty()) {
+        self->fail(id, error);
+        return;
+      }
+      QJsonObject answer = result;
+      if (!likeKey.isEmpty())
+        answer.insert(QStringLiteral("videoId"), likeKey);
+      self->receive(id, answer);
+    }, Qt::QueuedConnection);
+  });
+  return id;
+}
+
+void LibraryActions::setSoundCloud(SoundCloud *soundcloud) {
+  m_soundcloud = soundcloud;
+  m_soundcloudConnected = soundcloud && soundcloud->connected();
+  if (!m_soundcloud)
+    return;
+  connect(m_soundcloud, &SoundCloud::changed, this, [this] {
+    if (m_soundcloud->connected() == m_soundcloudConnected)
+      return;
+    m_soundcloudConnected = m_soundcloud->connected();
+    if (isSoundCloudTrack(m_playback->shownTrack())) {
+      m_likeCache.remove(m_likeVideoId);
+      m_trackId.clear();
+      m_likeVideoId.clear();
+      syncTrack();
+    }
+  });
+}
+
+bool LibraryActions::isSoundCloudTrack(const QVariantMap &track) const {
+  return track.value(QStringLiteral("source")).toString() == QStringLiteral("soundcloud") ||
+         track.value(QStringLiteral("id")).toString().startsWith(QStringLiteral("sc."));
+}
+
+bool LibraryActions::soundcloudSignedIn() const {
+  return m_soundcloud && m_soundcloud->connected();
+}
+
+quint64 LibraryActions::soundcloudRequest(const QString &method, const QJsonObject &payload, const QString &likeKey) {
+  const quint64 id = (quint64{1} << 62) | ++m_appleRequests;
+  m_soundcloud->libraryAction(method, payload,
+                              [self = QPointer(this), id, likeKey](const QJsonObject &result, const QString &error) {
     QMetaObject::invokeMethod(self, [self, id, likeKey, result, error] {
       if (!self) return;
       if (!error.isEmpty()) {

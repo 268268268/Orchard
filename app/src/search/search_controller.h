@@ -28,6 +28,7 @@ class AppleMusic;
 class AuthManager;
 class CatalogSource;
 class OfflineLibrary;
+class SoundCloud;
 class YouTubeCatalog;
 
 class SearchController final : public QObject {
@@ -37,6 +38,10 @@ class SearchController final : public QObject {
   Q_PROPERTY(QString query READ query NOTIFY stateChanged)
   Q_PROPERTY(QString filter READ filter NOTIFY stateChanged)
   Q_PROPERTY(QVariantList sections READ sections NOTIFY stateChanged)
+  Q_PROPERTY(QVariantList soundcloudSections READ soundcloudSections NOTIFY stateChanged)
+  Q_PROPERTY(bool soundcloudLoading READ soundcloudLoading NOTIFY stateChanged)
+  Q_PROPERTY(QString soundcloudError READ soundcloudError NOTIFY stateChanged)
+  Q_PROPERTY(bool soundcloudActive READ soundcloudActive NOTIFY stateChanged)
 
 public:
   explicit SearchController(YouTubeCatalog *catalog, AuthManager *auth,
@@ -47,11 +52,16 @@ public:
   [[nodiscard]] QString query() const { return m_query; }
   [[nodiscard]] QString filter() const { return m_filter; }
   [[nodiscard]] QVariantList sections() const { return m_sections; }
+  [[nodiscard]] QVariantList soundcloudSections() const { return m_soundcloudSections; }
+  [[nodiscard]] bool soundcloudLoading() const { return m_soundcloudLoading; }
+  [[nodiscard]] QString soundcloudError() const { return m_soundcloudError; }
+  [[nodiscard]] bool soundcloudActive() const;
 
   // While the app is offline, search covers downloaded and local songs and playlists only.
   void setOfflineLibrary(OfflineLibrary *library) { m_offline = library; }
   // Searches Apple Music instead of YouTube Music while it is the catalog source.
   void setAppleMusic(AppleMusic *appleMusic, CatalogSource *source);
+  void setSoundCloud(SoundCloud *soundcloud);
 
   Q_INVOKABLE void search(const QString &query, const QString &filter = QStringLiteral("all"));
   Q_INVOKABLE void retry();
@@ -70,11 +80,16 @@ private:
   OfflineLibrary *m_offline{nullptr};
   AppleMusic *m_appleMusic{nullptr};
   CatalogSource *m_source{nullptr};
+  SoundCloud *m_soundcloud{nullptr};
   quint64 m_appleRequests{0};
+  quint64 m_soundcloudRequestId{0};
   QVariantList m_sections;
+  QVariantList m_soundcloudSections;
   QString m_errorMessage;
+  QString m_soundcloudError;
   QString m_query;
   QString m_filter{QStringLiteral("all")};
   quint64 m_requestId{0};
   bool m_loading{false};
+  bool m_soundcloudLoading{false};
 };

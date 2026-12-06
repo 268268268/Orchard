@@ -20,6 +20,7 @@
 #include "album_controller.h"
 #include "integrations/apple_music.h"
 #include "integrations/catalog_source.h"
+#include "integrations/soundcloud.h"
 
 #include "appearance/animated_artwork_service.h"
 #include "appearance/artwork_sampler.h"
@@ -115,9 +116,10 @@ void AlbumController::openAlbum(const QVariantMap &item) {
     emit stateChanged();
     return;
   }
+  const bool soundcloudId = SoundCloud::isSoundCloudId(browseId);
   const bool appleId = AppleMusic::isAppleMusicId(browseId);
   const bool appleSource = m_source && m_source->apple();
-  if (!appleSource && !m_auth->isSignedIn()) {
+  if (!soundcloudId && !appleSource && !m_auth->isSignedIn()) {
     m_pendingItem = item;
     m_loading = false;
     m_errorMessage = tr("Sign in to open music details.");
@@ -131,7 +133,22 @@ void AlbumController::openAlbum(const QVariantMap &item) {
   m_errorMessage.clear();
   m_loading = true;
   const QString name = item.value(QStringLiteral("title")).toString().trimmed();
-  if (appleSource && !m_appleMusic->connected())
+  if (soundcloudId) {
+    if (!m_soundcloud) {
+      fail(tr("SoundCloud is unavailable."));
+    } else {
+      const quint64 requestId = (quint64{1} << 62) | ++m_appleRequests;
+      m_requestId = requestId;
+      m_soundcloud->detail(browseId, [this, requestId](const QJsonObject &page, const QString &error) {
+        if (requestId != m_requestId)
+          return;
+        if (!page.isEmpty())
+          receiveAlbum(requestId, page);
+        else
+          receiveFailure(requestId, error.isEmpty() ? tr("SoundCloud could not load this.") : error);
+      });
+    }
+  } else if (appleSource && !m_appleMusic->connected())
     fail(tr("Connect Apple Music in Settings to open this."));
   else if (appleSource && appleId)
     openFromAppleMusic(browseId, {});

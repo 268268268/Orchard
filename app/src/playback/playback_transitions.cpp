@@ -96,8 +96,9 @@ void PlaybackController::prepareNextTrack() {
         m_cyclePlayed.isEmpty() ? m_track : m_cyclePlayed.first().toMap();
   if (candidate.value("id") == m_preparedTrack.value("id"))
     return;
-  // Only YouTube rows need an account; local files and downloads are always welcome.
-  if (!m_auth->isSignedIn() && !local::isLocalTrack(candidate) && downloadedFileFor(candidate).isEmpty())
+  // Only YouTube rows need an account; local files, Apple Music, SoundCloud and downloads are always welcome.
+  if (!m_auth->isSignedIn() && !isAppleTrack(candidate) && !isSoundCloudTrack(candidate) &&
+      !local::isLocalTrack(candidate) && downloadedFileFor(candidate).isEmpty())
     return;
   if (offlineMode() && !local::isLocalTrack(candidate) && downloadedFileFor(candidate).isEmpty())
     return;

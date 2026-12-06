@@ -52,6 +52,7 @@ class QobuzService;
 class AppleMusic;
 class AppleMusicStreams;
 class CatalogSource;
+class SoundCloud;
 
 class PlaybackController final : public QObject {
   Q_OBJECT
@@ -247,6 +248,7 @@ public:
   void setOfflineSources(DownloadManager *downloads, ConnectivityMonitor *connectivity);
   // playback_apple.cpp: Apple Music songs stream through the widevine host while Apple is the music source.
   void setAppleMusic(AppleMusic *account, CatalogSource *source);
+  void setSoundCloud(SoundCloud *soundcloud);
   bool offlineMode() const;
   // Connect roles moved, so a peer's provider session may have come or gone.
   void remoteProviderChanged();
@@ -370,6 +372,12 @@ private:
   AppleMusicStreams *m_appleStreams{nullptr};
   AppleMusic *m_appleAccount{nullptr};
   CatalogSource *m_catalogSource{nullptr};
+  // playback_soundcloud.cpp
+  void startSoundCloudTrack();
+  void prepareSoundCloudTrack();
+  bool requestSoundCloudAutoplay(const QString &seed, bool mix);
+  SoundCloud *m_soundcloud{nullptr};
+  quint64 m_soundcloudRequestToken{0};
   // playback_offline.cpp
   QString downloadedFileFor(const QVariantMap &track) const;
   void startDownloadedFile(const QString &path);

@@ -3,6 +3,7 @@
     <file alias="AuthWebView.qml">../app/qml-auth/AuthWebView.qml</file>
     <file alias="BrowserView.qml">../app/qml-auth/webview2/BrowserView.qml</file>
     <file alias="SpotifyLoginView.qml">../app/qml-auth/SpotifyLoginView.qml</file>
+    <file alias="SoundCloudLoginView.qml">../app/qml-auth/SoundCloudLoginView.qml</file>
     <file alias="AppleMusicLoginView.qml">../app/qml-auth/webview2/AppleMusicLoginView.qml</file>
     <file alias="applemusic-signin.html">../mobile/android/app/src/main/assets/applemusic/signin.html</file>
   </qresource>

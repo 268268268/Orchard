@@ -88,6 +88,9 @@ app_sources = [
   'app/src/integrations/apple_music.cpp',
   'app/src/integrations/apple_music.h',
   'app/src/integrations/apple_music_catalog.cpp',
+  'app/src/integrations/soundcloud.cpp',
+  'app/src/integrations/soundcloud.h',
+  'app/src/integrations/soundcloud_catalog.cpp',
   'app/src/integrations/catalog_source.cpp',
   'app/src/integrations/catalog_source.h',
   'app/src/integrations/spotify_canvas.cpp',
@@ -223,6 +226,7 @@ app_sources = [
   'app/src/playback/playback_remote.cpp',
   'app/src/playback/playback_remote.h',
   'app/src/playback/playback_apple.cpp',
+  'app/src/playback/playback_soundcloud.cpp',
   'app/src/playback/apple_history.cpp',
   'app/src/playback/apple_music_atmos.cpp',
   'app/src/playback/apple_music_atmos.h',
@@ -342,6 +346,7 @@ helper_sources = [
   'app/src/auth/browser_cookie_adapter.h',
   'app/src/auth/spotify_helper.h',
   'app/src/auth/spotify_page.h',
+  'app/src/auth/soundcloud_helper.h',
   'app/src/auth/apple_music_helper.h',
   'app/src/auth/apple_music_page.h',
   'app/src/auth/youtube_refresh.h',
@@ -358,6 +363,7 @@ helper_sources = [
 # Spotify and Apple Music modes; without WebKitGTK or WKWebView they report no sign-in browser.
 helper_browser_sources = [
   'app/src/auth/spotify_helper.cpp',
+  'app/src/auth/soundcloud_helper.cpp',
   'app/src/auth/apple_music_helper.cpp',
 ]
 
@@ -386,6 +392,7 @@ helper_webkit_moc_headers = [
 
 helper_webview2_sources = [
   'app/src/auth/spotify_helper_webview2.cpp',
+  'app/src/auth/soundcloud_helper_webview2.cpp',
   'app/src/auth/youtube_refresh_webview2.cpp',
   'app/src/auth/apple_music_helper_webview2.cpp',
   'app/src/auth/webview2_cookies.cpp',
@@ -654,6 +661,18 @@ apple_music_sources = [
   'providers/apple-music/src/webToken.js',
 ]
 
+soundcloud_sources = [
+  'providers/soundcloud/src/catalog.js',
+  'providers/soundcloud/src/client.js',
+  'providers/soundcloud/src/ids.js',
+  'providers/soundcloud/src/index.js',
+  'providers/soundcloud/src/library.js',
+  'providers/soundcloud/src/libraryWrite.js',
+  'providers/soundcloud/src/normalize.js',
+  'providers/soundcloud/src/playback.js',
+  'providers/soundcloud/src/runtime.js',
+]
+
 
 app_moc_headers = [
   'app/src/playback/apple_history.h',
@@ -679,6 +698,7 @@ app_moc_headers = [
   'app/src/integrations/integrations.h',
   'app/src/integrations/lastfm.h',
   'app/src/integrations/apple_music.h',
+  'app/src/integrations/soundcloud.h',
   'app/src/integrations/catalog_source.h',
   'app/src/integrations/spotify_canvas.h',
   'app/src/lyrics/lyrics_controller.h',

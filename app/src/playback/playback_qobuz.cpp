@@ -218,6 +218,10 @@ void PlaybackController::requestPreparedStream(bool refreshStream) {
       resolveAppleStream(track, true);
     return;
   }
+  if (isSoundCloudTrack(track)) {
+    prepareSoundCloudTrack();
+    return;
+  }
   if (local::isLocalTrack(track)) {
     openPreparedLocal();
     return;

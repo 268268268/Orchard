@@ -30,6 +30,10 @@ inline bool isAppleTrack(const QVariantMap &track) {
          track.value(QStringLiteral("playbackSource")).toString() == QStringLiteral("apple_music") ||
          track.value(QStringLiteral("id")).toString().startsWith(QStringLiteral("am."));
 }
+inline bool isSoundCloudTrack(const QVariantMap &track) {
+  return track.value(QStringLiteral("source")).toString() == QStringLiteral("soundcloud") ||
+         track.value(QStringLiteral("id")).toString().startsWith(QStringLiteral("sc."));
+}
 // Fisher–Yates: every remaining song gets a fair ticket to the dance floor.
 inline void shuffleTracks(QVariantList &tracks, int first = 0) {
   for (int i = tracks.size() - 1; i > first; --i)

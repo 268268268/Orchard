@@ -55,6 +55,10 @@ Bundle appleMusicBundle() {
   return {"apple-music-provider.qjc", "OrchardAppleMusicProvider", "Apple Music"};
 }
 
+Bundle soundcloudBundle() {
+  return {"soundcloud-provider.qjc", "OrchardSoundCloudProvider", "SoundCloud"};
+}
+
 void ProviderHost::defineMediaFunctions(JSValueConst global) {
   JS_SetPropertyStr(m_context, global, "__orchardHkdfSha256",
                     JS_NewCFunction(m_context, &ProviderHost::hkdfSha256, "__orchardHkdfSha256", 4));

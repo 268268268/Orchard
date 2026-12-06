@@ -20,6 +20,7 @@
 #include "playlist_controller.h"
 #include "integrations/apple_music.h"
 #include "integrations/catalog_source.h"
+#include "integrations/soundcloud.h"
 
 #include "auth/auth_manager.h"
 #include "local/local_albums.h"
@@ -153,15 +154,18 @@ void PlaylistController::openPlaylist(const QVariantMap &item) {
     emit detailChanged();
     return;
   }
+  const bool soundcloudId = SoundCloud::isSoundCloudId(browseId);
   const bool appleId = AppleMusic::isAppleMusicId(browseId);
   const bool appleSource = m_source && m_source->apple();
   QString blocked;
-  if (appleSource && !appleId)
-    blocked = tr("This is a YouTube Music playlist. Switch to YouTube Music in Settings to open it.");
-  else if (!appleSource && appleId)
-    blocked = tr("This is an Apple Music playlist. Switch to Apple Music in Settings to open it.");
-  else if (appleSource && !m_appleMusic->connected())
-    blocked = tr("Connect Apple Music in Settings to open this.");
+  if (!soundcloudId) {
+    if (appleSource && !appleId)
+      blocked = tr("This is a YouTube Music playlist. Switch to YouTube Music in Settings to open it.");
+    else if (!appleSource && appleId)
+      blocked = tr("This is an Apple Music playlist. Switch to Apple Music in Settings to open it.");
+    else if (appleSource && !m_appleMusic->connected())
+      blocked = tr("Connect Apple Music in Settings to open this.");
+  }
   if (!blocked.isEmpty()) {
     m_pendingItem = item;
     m_loading = false;
@@ -171,7 +175,7 @@ void PlaylistController::openPlaylist(const QVariantMap &item) {
     emit detailChanged();
     return;
   }
-  if (!appleId && !m_auth->isSignedIn()) {
+  if (!soundcloudId && !appleId && !m_auth->isSignedIn()) {
     m_pendingItem = item;
     m_loading = false;
     m_loadingPage = false;
@@ -188,7 +192,20 @@ void PlaylistController::openPlaylist(const QVariantMap &item) {
   m_loading = true;
   m_loadingPage = false;
   showCached(browseId);
-  if (appleId) {
+  if (soundcloudId) {
+    const quint64 requestId = (quint64{1} << 62) | ++m_appleRequests;
+    m_requestId = requestId;
+    if (!m_soundcloud) {
+      receiveFailure(requestId, tr("SoundCloud is unavailable."));
+    } else {
+      m_soundcloud->detail(browseId, [this, requestId](const QJsonObject &page, const QString &error) {
+        if (page.isEmpty())
+          receiveFailure(requestId, error.isEmpty() ? tr("SoundCloud could not load this playlist.") : error);
+        else
+          receivePlaylist(requestId, page);
+      });
+    }
+  } else if (appleId) {
     // The high bit keeps these ids apart from YouTubeCatalog's request counter.
     const quint64 requestId = (quint64{1} << 63) | ++m_appleRequests;
     m_requestId = requestId;

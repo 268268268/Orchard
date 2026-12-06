@@ -34,19 +34,33 @@ Item {
     property bool sortDescending: false
     readonly property string query: header.query.trim().toLowerCase()
     readonly property bool apple: OrchardHome.homeSource === "apple_music"
-    readonly property var categories: [
-        { key: "artists", title: root.apple ? qsTr("Artists") : qsTr("Subscribed artists"),
-          empty: root.apple ? qsTr("Artists from songs in your Apple Music library will appear here.") : qsTr("Artists you subscribe to on YouTube will appear here.") },
-        { key: "albums", title: qsTr("Albums"),
-          empty: root.apple ? qsTr("Albums you add to your Apple Music library will appear here.") : qsTr("Albums you save to your YouTube Music library will appear here.") },
-        { key: "songs", title: qsTr("Songs"),
-          empty: root.apple ? qsTr("Songs you add to your Apple Music library will appear here.") : qsTr("Songs you save to your YouTube Music library will appear here.") },
-        { key: "playlists", title: qsTr("Playlists"),
-          empty: root.apple ? qsTr("Playlists in your Apple Music library will appear here.") : qsTr("Playlists you create or save on YouTube Music will appear here.") },
-        { key: "localAlbums", title: qsTr("Local albums"), empty: qsTr("Songs with an album tag are grouped into albums here.") },
-        { key: "localPlaylists", title: qsTr("Local playlists"), empty: qsTr("Playlists made from files on this computer will appear here.") },
-        { key: "localSongs", title: qsTr("Local songs"), empty: qsTr("Use Add local files to bring in music from this computer.") }
-    ]
+    readonly property bool soundcloudConnected: OrchardSoundCloud.connected
+    readonly property var categories: {
+        const base = [
+            { key: "artists", title: root.apple ? qsTr("Artists") : qsTr("Subscribed artists"),
+              empty: root.apple ? qsTr("Artists from songs in your Apple Music library will appear here.") : qsTr("Artists you subscribe to on YouTube will appear here.") },
+            { key: "albums", title: qsTr("Albums"),
+              empty: root.apple ? qsTr("Albums you add to your Apple Music library will appear here.") : qsTr("Albums you save to your YouTube Music library will appear here.") },
+            { key: "songs", title: qsTr("Songs"),
+              empty: root.apple ? qsTr("Songs you add to your Apple Music library will appear here.") : qsTr("Songs you save to your YouTube Music library will appear here.") },
+            { key: "playlists", title: qsTr("Playlists"),
+              empty: root.apple ? qsTr("Playlists in your Apple Music library will appear here.") : qsTr("Playlists you create or save on YouTube Music will appear here.") }
+        ];
+        if (root.soundcloudConnected) {
+            base.push(
+                { key: "scSongs", title: qsTr("SoundCloud Likes"), empty: qsTr("Tracks you like on SoundCloud will appear here.") },
+                { key: "scPlaylists", title: qsTr("SoundCloud Playlists"), empty: qsTr("Your owned and liked SoundCloud playlists will appear here.") },
+                { key: "scAlbums", title: qsTr("SoundCloud Albums"), empty: qsTr("SoundCloud albums you save will appear here.") },
+                { key: "scArtists", title: qsTr("SoundCloud Following"), empty: qsTr("Artists you follow on SoundCloud will appear here.") }
+            );
+        }
+        base.push(
+            { key: "localAlbums", title: qsTr("Local albums"), empty: qsTr("Songs with an album tag are grouped into albums here.") },
+            { key: "localPlaylists", title: qsTr("Local playlists"), empty: qsTr("Playlists made from files on this computer will appear here.") },
+            { key: "localSongs", title: qsTr("Local songs"), empty: qsTr("Use Add local files to bring in music from this computer.") }
+        );
+        return base;
+    }
     // Everything loaded, before the filter box and sort touch it.
     readonly property var loadedSections: categories.map(category => {
         const data = sectionData(category.key);
@@ -71,15 +85,23 @@ Item {
             return { items: OrchardLocal.songs };
         if (key === "localAlbums")
             return { items: OrchardLocal.albums };
+        if (key === "scSongs")
+            return (OrchardSoundCloud.librarySections || []).find(section => section.key === "songs") || {};
+        if (key === "scPlaylists")
+            return (OrchardSoundCloud.librarySections || []).find(section => section.key === "playlists") || {};
+        if (key === "scAlbums")
+            return (OrchardSoundCloud.librarySections || []).find(section => section.key === "albums") || {};
+        if (key === "scArtists")
+            return (OrchardSoundCloud.librarySections || []).find(section => section.key === "artists") || {};
         return (OrchardHome.librarySections || []).find(section => section.key === key) || {};
     }
 
     function isSongs(key) {
-        return key === "songs" || key === "localSongs";
+        return key === "songs" || key === "localSongs" || key === "scSongs";
     }
 
     function isPlaylists(key) {
-        return key === "playlists" || key === "localPlaylists";
+        return key === "playlists" || key === "localPlaylists" || key === "scPlaylists";
     }
 
     function tally(list) {
@@ -136,6 +158,17 @@ Item {
             return query && section.total > 0
                 ? qsTr("Nothing in %1 matches \"%2\".").arg(section.title.toLowerCase()).arg(header.query.trim())
                 : section.empty || "";
+        if (String(section.key || "").startsWith("sc")) {
+            if (OrchardSoundCloud.libraryLoading)
+                return qsTr("Syncing your SoundCloud library…");
+            if (section.error)
+                return qsTr("Could not load %1: %2").arg(section.title.toLowerCase()).arg(section.error);
+            if (query && section.total > 0)
+                return qsTr("Nothing in %1 matches \"%2\".").arg(section.title.toLowerCase()).arg(header.query.trim());
+            if (OrchardSoundCloud.libraryError)
+                return OrchardSoundCloud.libraryError;
+            return section.empty || "";
+        }
         if (OrchardHome.libraryLoading)
             return qsTr("Loading your library…");
         if (section.error)
@@ -177,8 +210,8 @@ Item {
         }
     }
 
-    onVisibleChanged: if (visible) OrchardHome.loadLibrary()
-    Component.onCompleted: if (visible) OrchardHome.loadLibrary()
+    onVisibleChanged: if (visible) { OrchardHome.loadLibrary(); OrchardSoundCloud.loadLibrary(); }
+    Component.onCompleted: if (visible) { OrchardHome.loadLibrary(); OrchardSoundCloud.loadLibrary(); }
     onQueryChanged: resetScroll()
     // Views swap on filter; fade the incoming one so the swap isn't a hard cut.
 
@@ -214,9 +247,9 @@ Item {
             counts: root.counts
             filter: root.filter
             summary: root.summaryText()
-            loading: OrchardHome.libraryLoading
+            loading: OrchardHome.libraryLoading || OrchardSoundCloud.libraryLoading
             onFilterSelected: key => root.filter = key
-            onRefreshRequested: OrchardHome.refreshLibrary()
+            onRefreshRequested: { OrchardHome.refreshLibrary(); OrchardSoundCloud.refreshLibrary(); }
         }
 
         Row {

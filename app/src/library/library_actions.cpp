@@ -22,6 +22,7 @@
 
 #include "auth/auth_manager.h"
 #include "home/home_controller.h"
+#include "integrations/soundcloud.h"
 #include "playback/playback_controller.h"
 #include "providers/youtube/youtube_provider.h"
 
@@ -78,6 +79,8 @@ void LibraryActions::forgetAccount() {
 QString LibraryActions::likeKey(const QString &trackId) const {
   if (trackId.isEmpty())
     return {};
+  if (trackId.startsWith(QStringLiteral("sc.")))
+    return QStringLiteral("sc:") + trackId;
   if (appleMode())
     return local::isLocalTrackId(trackId) ? QString() : QStringLiteral("apple:") + trackId;
   return m_playback->playbackVideoId(trackId);
@@ -110,6 +113,14 @@ void LibraryActions::syncTrack() {
 void LibraryActions::requestLikeStatus() {
   if (m_likeVideoId.isEmpty() || m_likeSetRequest)
     return;
+  if (isSoundCloudTrack(m_playback->shownTrack())) {
+    if (soundcloudSignedIn())
+      m_likeStatusRequest = soundcloudRequest(
+          QStringLiteral("library.like.status"),
+          {{QStringLiteral("track"), QJsonObject::fromVariantMap(PlaybackController::sanitizeTrack(m_playback->shownTrack()))}},
+          m_likeVideoId);
+    return;
+  }
   if (appleMode()) {
     if (appleSignedIn())
       m_likeStatusRequest = appleRequest(
@@ -150,6 +161,23 @@ void LibraryActions::toggleCurrentLike() {
     emit noticeRequested(tr("Files on this computer can't be liked. Add this one to a local playlist instead."));
     return;
   }
+  if (isSoundCloudTrack(track)) {
+    if (!soundcloudSignedIn()) {
+      emit noticeRequested(tr("Connect SoundCloud in Settings to like SoundCloud tracks."));
+      return;
+    }
+    m_liked = !m_liked;
+    m_likeKnown = true;
+    m_likeStatusRequest = 0;
+    m_likeSetTrackId = m_trackId;
+    m_likeSetRequest = soundcloudRequest(
+        QStringLiteral("library.like.set"),
+        {{QStringLiteral("track"), QJsonObject::fromVariantMap(PlaybackController::sanitizeTrack(track))},
+         {QStringLiteral("liked"), m_liked}},
+        m_likeVideoId);
+    emit likeChanged();
+    return;
+  }
   if (!(appleMode() ? appleSignedIn() : m_auth->isSignedIn())) {
     emit noticeRequested(appleMode() ? tr("Connect Apple Music in Settings to love songs.") : tr("Sign in to like songs."));
     return;
@@ -178,6 +206,22 @@ void LibraryActions::loadPlaylistTargets(const QVariantMap &track) {
   const QString id = trackIdOf(track);
   if (id.isEmpty())
     return;
+  if (isSoundCloudTrack(track)) {
+    if (!soundcloudSignedIn()) {
+      m_targetsError = tr("Connect SoundCloud in Settings to add tracks to SoundCloud playlists.");
+      emit targetsChanged();
+      return;
+    }
+    m_targetsTrackId = id;
+    m_targetsVideoId.clear();
+    m_targets.clear();
+    m_targetsError.clear();
+    m_targetsRequest = soundcloudRequest(
+        QStringLiteral("library.playlist.targets"),
+        {{QStringLiteral("track"), QJsonObject::fromVariantMap(PlaybackController::sanitizeTrack(track))}});
+    emit targetsChanged();
+    return;
+  }
   if (!(appleMode() ? appleSignedIn() : m_auth->isSignedIn())) {
     m_targetsError = appleMode() ? tr("Connect Apple Music in Settings to add songs to playlists.")
                                  : tr("Sign in to add songs to playlists.");
@@ -208,6 +252,20 @@ void LibraryActions::addToPlaylist(const QVariantMap &track, const QString &play
   if (trackIdOf(track).isEmpty() || playlistId.isEmpty() || m_saveRequest)
     return;
   m_saveCreates = false;
+  m_saveToSoundCloud = isSoundCloudTrack(track) || playlistId.startsWith(QStringLiteral("sc."));
+  if (m_saveToSoundCloud) {
+    if (!soundcloudSignedIn()) {
+      emit noticeRequested(tr("Connect SoundCloud in Settings first."));
+      return;
+    }
+    m_saveRequest = soundcloudRequest(
+        QStringLiteral("library.playlist.add"),
+        {{QStringLiteral("track"), QJsonObject::fromVariantMap(PlaybackController::sanitizeTrack(track))},
+         {QStringLiteral("playlistId"), playlistId},
+         {QStringLiteral("title"), title}});
+    emit targetsChanged();
+    return;
+  }
   if (appleMode()) {
     m_saveRequest = appleRequest(
         QStringLiteral("library.playlist.add"),
@@ -228,6 +286,19 @@ void LibraryActions::createPlaylist(const QVariantMap &track, const QString &tit
   if (trackIdOf(track).isEmpty() || title.trimmed().isEmpty() || m_saveRequest)
     return;
   m_saveCreates = true;
+  m_saveToSoundCloud = isSoundCloudTrack(track);
+  if (m_saveToSoundCloud) {
+    if (!soundcloudSignedIn()) {
+      emit noticeRequested(tr("Connect SoundCloud in Settings first."));
+      return;
+    }
+    m_saveRequest = soundcloudRequest(
+        QStringLiteral("library.playlist.create"),
+        {{QStringLiteral("track"), QJsonObject::fromVariantMap(PlaybackController::sanitizeTrack(track))},
+         {QStringLiteral("title"), title.trimmed()}});
+    emit targetsChanged();
+    return;
+  }
   if (appleMode()) {
     m_saveRequest = appleRequest(
         QStringLiteral("library.playlist.create"),
@@ -272,6 +343,17 @@ void LibraryActions::removeFromPlaylist(const QVariantMap &track, const QString 
                                         const QString &title) {
   if (trackIdOf(track).isEmpty() || playlistId.isEmpty() || m_removeRequest)
     return;
+  if (isSoundCloudTrack(track) || playlistId.startsWith(QStringLiteral("sc."))) {
+    if (!soundcloudSignedIn())
+      return;
+    m_removeRequest = soundcloudRequest(
+        QStringLiteral("library.playlist.remove"),
+        {{QStringLiteral("track"), QJsonObject::fromVariantMap(PlaybackController::sanitizeTrack(track))},
+         {QStringLiteral("playlistId"), playlistId},
+         {QStringLiteral("title"), title}},
+        trackIdOf(track));
+    return;
+  }
   // The row as stored in the playlist; payloadFor would swap in the audio version.
   m_removeRequest = m_provider->invoke(
       QStringLiteral("library.playlist.remove"),
@@ -298,6 +380,8 @@ void LibraryActions::receive(quint64 requestId, const QJsonValue &result) {
       m_liked = liked;
       m_likeKnown = true;
     }
+    if (wasSet && videoId.startsWith(QStringLiteral("sc:")) && m_soundcloud)
+      m_soundcloud->refreshLibrary();
     emit likeChanged();
     return;
   }
@@ -324,11 +408,20 @@ void LibraryActions::receive(quint64 requestId, const QJsonValue &result) {
     const QString playlistId = object.value(QStringLiteral("playlistId")).toString();
     const QString title = object.value(QStringLiteral("title")).toString();
     if (m_saveCreates) {
-      m_home->refreshPlaylists();
+      if (m_saveToSoundCloud && m_soundcloud) {
+        m_soundcloud->refreshPlaylists();
+        m_soundcloud->refreshLibrary();
+      } else {
+        m_home->refreshPlaylists();
+      }
+      m_saveToSoundCloud = false;
       emit targetsChanged();
       emit noticeRequested(tr("Created %1").arg(title));
       return;
     }
+    if (m_saveToSoundCloud && m_soundcloud)
+      m_soundcloud->refreshLibrary();
+    m_saveToSoundCloud = false;
     for (QVariant &entry : m_targets) {
       QVariantMap target = entry.toMap();
       if (target.value(QStringLiteral("id")).toString() != playlistId)

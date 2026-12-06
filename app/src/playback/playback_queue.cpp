@@ -294,7 +294,8 @@ void PlaybackController::playQueueIndex(int index) {
   if (index >= 0 && forwardRemote(QStringLiteral("play_queue_index"), {{QStringLiteral("index"), index}}))
     return;
   if (m_loading || index < 0 || index >= m_queue.size() ||
-      (!m_auth->isSignedIn() && !isAppleTrack(m_queue.at(index).toMap())))
+      (!m_auth->isSignedIn() && !isAppleTrack(m_queue.at(index).toMap()) &&
+       !isSoundCloudTrack(m_queue.at(index).toMap()) && !local::isLocalTrack(m_queue.at(index).toMap())))
     return;
   const QVariantMap selected = m_queue.at(index).toMap();
   // Jumped-over tracks queue up behind the current one so Previous walks back through them.
@@ -357,7 +358,7 @@ void PlaybackController::resolveTrackAlbum() {
   const QString type = m_track.value(QStringLiteral("type")).toString();
   if (id.isEmpty() || !m_track.value(QStringLiteral("albumId")).toString().isEmpty() ||
       (type != QStringLiteral("song") && type != QStringLiteral("track")) ||
-      !m_auth->isSignedIn() || local::isLocalTrackId(id) || isAppleTrack(m_track))
+      !m_auth->isSignedIn() || local::isLocalTrackId(id) || isAppleTrack(m_track) || isSoundCloudTrack(m_track))
     return;
   m_albumRequest = m_provider->invoke(
       "catalog.track",
@@ -415,6 +416,8 @@ void PlaybackController::startMix(const QVariantMap &track) {
   m_autoplayError.clear();
   if (isAppleTrack(track)) {
     requestAppleAutoplay(m_autoplaySeed, true);
+  } else if (isSoundCloudTrack(track)) {
+    requestSoundCloudAutoplay(m_autoplaySeed, true);
   } else {
     m_mixRequest = true;
     m_autoplayRequest = m_provider->invoke(
@@ -435,7 +438,8 @@ void PlaybackController::ensureAutoplay() {
     return;
   const auto seedTrack = m_queue.isEmpty() ? m_track : m_queue.last().toMap();
   const bool apple = station || isAppleTrack(seedTrack);
-  if (!apple && !m_auth->isSignedIn())
+  const bool soundcloud = !apple && isSoundCloudTrack(seedTrack);
+  if (!apple && !soundcloud && !m_auth->isSignedIn())
     return;
   m_autoplaySuppressed.clear();
   const auto seed = seedTrack.value("id").toString();
@@ -445,6 +449,8 @@ void PlaybackController::ensureAutoplay() {
   m_autoplayError.clear();
   if (apple)
     requestAppleAutoplay(station ? m_appleStation : seed, station);
+  else if (soundcloud)
+    requestSoundCloudAutoplay(seed, false);
   else
     m_autoplayRequest = m_provider->invoke(
         "catalog.upNext",

@@ -304,6 +304,10 @@ Item {
                 sections: OrchardSearch.sections
                 loading: OrchardSearch.loading
                 errorMessage: OrchardSearch.errorMessage
+                soundcloudSections: OrchardSearch.soundcloudSections
+                soundcloudLoading: OrchardSearch.soundcloudLoading
+                soundcloudError: OrchardSearch.soundcloudError
+                soundcloudActive: OrchardSearch.soundcloudActive
                 onFilterRequested: function(filter) {
                     scene.shell.searchFilter = filter;
                     OrchardSearch.clear();
@@ -312,12 +316,17 @@ Item {
                 }
                 onRetryRequested: OrchardSearch.retry()
                 onSongRequested: function(song) {
-                    const sections = OrchardSearch.sections || [];
+                    const primary = OrchardSearch.sections || [];
+                    const sc = OrchardSearch.soundcloudSections || [];
+                    const allSections = song.source === "soundcloud" ? sc.concat(primary) : primary.concat(sc);
                     const tracks = [];
-                    // Qt lists skipped the flatMap orientation. Copy their items explicitly.
-                    for (let sectionIndex = 0; sectionIndex < sections.length; ++sectionIndex) {
-                        const items = sections[sectionIndex].items || [];
-                        for (let itemIndex = 0; itemIndex < items.length; ++itemIndex) tracks.push(items[itemIndex])
+                    for (let sectionIndex = 0; sectionIndex < allSections.length; ++sectionIndex) {
+                        const items = allSections[sectionIndex].items || [];
+                        for (let itemIndex = 0; itemIndex < items.length; ++itemIndex) {
+                            const entry = items[itemIndex];
+                            if (entry && entry.id && !entry.unplayable && (entry.type === "song" || entry.type === "track" || entry.type === "video"))
+                                tracks.push(entry);
+                        }
                     }
                     const index = tracks.findIndex((track) => {
                         return track.id === song.id;

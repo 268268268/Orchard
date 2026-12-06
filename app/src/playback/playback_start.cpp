@@ -40,13 +40,14 @@ void PlaybackController::playSong(const QVariantMap &track) {
 void PlaybackController::startTrack(const QVariantMap &track, bool replaceQueue,
                                     double initialPosition, bool startPaused) {
   const bool apple = isAppleTrack(track);
+  const bool soundcloud = isSoundCloudTrack(track);
   const QString type = track.value("type").toString();
   // Video rows still have playable audio. The resolver checks their duration;
   // the type label is not a bouncer with a very small guest list.
   if ((type != "song" && type != "track" && type != "video") ||
       track.value("id").toString().isEmpty() ||
       track.value("unplayable").toBool() ||
-      (!apple && !m_auth->isSignedIn() && !local::isLocalTrack(track) && downloadedFileFor(track).isEmpty()))
+      (!apple && !soundcloud && !m_auth->isSignedIn() && !local::isLocalTrack(track) && downloadedFileFor(track).isEmpty()))
     return;
   ensurePlaybackBackend();
   if (m_crossfadeActive)
@@ -137,6 +138,8 @@ void PlaybackController::startTrack(const QVariantMap &track, bool replaceQueue,
   m_lastPublishedPosition = 0.0;
   if (apple) {
     startAppleTrack();
+  } else if (soundcloud) {
+    startSoundCloudTrack();
   } else if (local::isLocalTrack(m_track)) {
     startLocalFile();
   } else if (const QString file = downloadedFileFor(m_track); !file.isEmpty()) {
@@ -171,7 +174,7 @@ void PlaybackController::setStreamQuality(const QString &quality) {
     m_qobuz->setEnabled(quality == "max");
   emit streamQualityChanged();
   // Apple songs switch between 64 kbps, 256 kbps and Atmos from the next song.
-  if (m_track.isEmpty() || !m_auth->isSignedIn() || isAppleTrack(m_track))
+  if (m_track.isEmpty() || !m_auth->isSignedIn() || isAppleTrack(m_track) || isSoundCloudTrack(m_track))
     return;
   if ((!m_player || m_player->source().isEmpty()) && m_resumePaused)
     return;

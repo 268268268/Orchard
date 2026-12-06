@@ -22,6 +22,7 @@
 #include "auth/auth_manager.h"
 #include "home/home_controller.h"
 #include "integrations/apple_music.h"
+#include "integrations/soundcloud.h"
 #include "providers/youtube/youtube_provider.h"
 
 #include <QJsonObject>
@@ -32,6 +33,7 @@ namespace {
 constexpr int kSettleMs = 3000;
 
 bool isApple(const QString &id) { return id.startsWith(QStringLiteral("am.")); }
+bool isSoundCloud(const QString &id) { return id.startsWith(QStringLiteral("sc.")); }
 } // namespace
 
 CollectionLibrary::CollectionLibrary(YouTubeProvider *provider, AuthManager *auth, AppleMusic *appleMusic,
@@ -47,6 +49,15 @@ CollectionLibrary::CollectionLibrary(YouTubeProvider *provider, AuthManager *aut
   connect(m_appleMusic, &AppleMusic::changed, this, [this] {
     if (!m_appleMusic->connected()) forget();
   });
+}
+
+void CollectionLibrary::setSoundCloud(SoundCloud *soundcloud) {
+  m_soundcloud = soundcloud;
+  if (m_soundcloud) {
+    connect(m_soundcloud, &SoundCloud::changed, this, [this] {
+      if (!m_soundcloud->connected()) forget();
+    });
+  }
 }
 
 QString CollectionLibrary::idOf(const QVariantMap &detail) {
@@ -84,6 +95,28 @@ void CollectionLibrary::toggle(const QVariantMap &detail) {
     return;
   const bool album = detail.value(QStringLiteral("kind")).toString() == QStringLiteral("album");
   const bool next = !saved(detail);
+
+  if (isSoundCloud(id)) {
+    if (!m_soundcloud || !m_soundcloud->connected()) {
+      emit noticeRequested(tr("Connect SoundCloud in Settings to save to your SoundCloud library."));
+      return;
+    }
+    m_busy.insert(id);
+    set(id, next);
+    m_soundcloud->libraryAction(
+        QStringLiteral("library.collection.save"),
+        QJsonObject{{QStringLiteral("browseId"), id}, {QStringLiteral("saved"), next}},
+        [self = QPointer(this), id, next](const QJsonObject &, const QString &error) {
+          QMetaObject::invokeMethod(self, [self, id, next, error] {
+            if (self) {
+              self->finish(id, next, error);
+              if (error.isEmpty() && self->m_soundcloud)
+                self->m_soundcloud->refreshLibrary();
+            }
+          }, Qt::QueuedConnection);
+        });
+    return;
+  }
 
   if (isApple(id)) {
     if (!m_appleMusic->connected()) {

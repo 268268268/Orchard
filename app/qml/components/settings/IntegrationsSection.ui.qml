@@ -25,6 +25,15 @@ ColumnLayout {
 
     SettingsSection {
         Layout.fillWidth: true
+        title: qsTr("SoundCloud")
+
+        SoundCloud {
+            Layout.fillWidth: true
+        }
+    }
+
+    SettingsSection {
+        Layout.fillWidth: true
         title: qsTr("Discord")
 
         Discord {

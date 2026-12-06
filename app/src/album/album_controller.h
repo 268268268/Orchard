@@ -35,6 +35,7 @@ class AnimatedArtworkService;
 class QobuzService;
 class AppleMusic;
 class CatalogSource;
+class SoundCloud;
 
 class AlbumController final : public QObject {
   Q_OBJECT
@@ -74,6 +75,7 @@ public:
   Q_INVOKABLE void retrySection();
   // Opens am.* pages, and artist pages too while the listener is signed in to Apple Music.
   void setAppleMusic(AppleMusic *appleMusic, CatalogSource *source);
+  void setSoundCloud(SoundCloud *soundcloud) { m_soundcloud = soundcloud; }
   Q_INVOKABLE void retry();
   Q_INVOKABLE void clear();
 
@@ -119,6 +121,7 @@ private:
   QobuzService *m_qobuz{nullptr};
   AppleMusic *m_appleMusic{nullptr};
   CatalogSource *m_source{nullptr};
+  SoundCloud *m_soundcloud{nullptr};
   quint64 m_appleRequests{0};
   QVariantMap m_streamQuality;
   quint64 m_streamQualityRequest{0};

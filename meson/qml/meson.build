@@ -25,6 +25,8 @@ qml_sources = [
   'app/qml/components/settings/LocalApi.qml',
   'app/qml/components/settings/AppleMusic.qml',
   'app/qml/components/settings/AppleMusicForm.ui.qml',
+  'app/qml/components/settings/SoundCloud.qml',
+  'app/qml/components/settings/SoundCloudForm.ui.qml',
   'app/qml/components/settings/Qobuz.qml',
   'app/qml/components/settings/Spotify.qml',
   'app/qml/components/ExplicitBadge.qml',

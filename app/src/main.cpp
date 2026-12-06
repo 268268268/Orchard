@@ -41,6 +41,7 @@
 #include "integrations/integrations.h"
 #include "integrations/apple_music.h"
 #include "integrations/catalog_source.h"
+#include "integrations/soundcloud.h"
 #include "integrations/spotify_canvas.h"
 #include "instance_coordinator.h"
 #include "music_link_controller.h"
@@ -270,6 +271,7 @@ int main(int argc, char *argv[]) {
   AuthManager authManager(&youtubeProvider);
   OrchardAccount orchardAccount;
   AppleMusic appleMusic(&orchardAccount);
+  SoundCloud soundcloud;
   // Apple Music or YouTube Music feeds every catalog page; the user picks one.
   CatalogSource catalogSource;
   animatedArtwork.setAppleMusic(&appleMusic, &catalogSource);
@@ -302,6 +304,10 @@ int main(int argc, char *argv[]) {
   albumController->setAppleMusic(&appleMusic, &catalogSource);
   playlistController->setAppleMusic(&appleMusic, &catalogSource);
   searchController.setAppleMusic(&appleMusic, &catalogSource);
+  artistController->setSoundCloud(&soundcloud);
+  albumController->setSoundCloud(&soundcloud);
+  playlistController->setSoundCloud(&soundcloud);
+  searchController.setSoundCloud(&soundcloud);
   playlistController->setOfflineLibrary(&offlineLibrary);
   auto integrations = std::make_unique<Integrations>(&orchardAccount, &youtubeCatalog, &authManager);
   auto playback = std::make_unique<PlaybackController>(&youtubeProvider, &authManager, homeController.get(), &systemMedia, integrations.get(), &animatedArtwork, &qobuz);
@@ -316,6 +322,7 @@ int main(int argc, char *argv[]) {
                    playback.get(), &PlaybackController::savePlaybackState);
   playback->setOfflineSources(&downloads, &connectivity);
   playback->setAppleMusic(&appleMusic, &catalogSource);
+  playback->setSoundCloud(&soundcloud);
   auto lyrics = std::make_unique<LyricsController>(&youtubeProvider, &authManager, playback.get());
   auto *discord = integrations->discord();
   // One lyric clock for the karaoke window and Discord; no second tiny conductor.
@@ -342,7 +349,9 @@ int main(int argc, char *argv[]) {
   QObject::connect(&downloads, &DownloadManager::noticeRequested, &backend, &BackendInfo::noticeRequested);
   auto libraryActions = std::make_unique<LibraryActions>(&youtubeProvider, &authManager, playback.get(), homeController.get());
   libraryActions->setAppleMusic(&appleMusic, &catalogSource);
+  libraryActions->setSoundCloud(&soundcloud);
   CollectionLibrary collectionLibrary(&youtubeProvider, &authManager, &appleMusic, homeController.get());
+  collectionLibrary.setSoundCloud(&soundcloud);
   QObject::connect(&collectionLibrary, &CollectionLibrary::noticeRequested, &backend, &BackendInfo::noticeRequested);
   QObject::connect(libraryActions.get(), &LibraryActions::removedFromPlaylist,
                    playlistController.get(), &PlaylistController::removeTrack);
@@ -411,6 +420,7 @@ int main(int argc, char *argv[]) {
   engine.rootContext()->setContextProperty(QStringLiteral("OrchardQobuz"), &qobuz);
   engine.rootContext()->setContextProperty(QStringLiteral("OrchardSpotify"), &spotifyCanvas);
   engine.rootContext()->setContextProperty(QStringLiteral("OrchardAppleMusic"), &appleMusic);
+  engine.rootContext()->setContextProperty(QStringLiteral("OrchardSoundCloud"), &soundcloud);
   engine.rootContext()->setContextProperty(QStringLiteral("OrchardLyrics"), lyrics.get());
   engine.rootContext()->setContextProperty(QStringLiteral("OrchardTranslation"), &lyricsTranslation);
   engine.rootContext()->setContextProperty(QStringLiteral("OrchardSleep"), &sleepTimer);

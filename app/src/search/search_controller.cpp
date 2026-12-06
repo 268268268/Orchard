@@ -22,9 +22,12 @@
 #include "auth/auth_manager.h"
 #include "integrations/apple_music.h"
 #include "integrations/catalog_source.h"
+#include "integrations/soundcloud.h"
 #include "offline/offline_library.h"
 #include "providers/youtube/catalog/youtube_catalog.h"
 
+#include <QJsonArray>
+#include <QPointer>
 #include <QStringList>
 
 SearchController::SearchController(YouTubeCatalog *catalog, AuthManager *auth,
@@ -50,13 +53,21 @@ QString SearchController::normalizedFilter(const QString &filter) {
       : QStringLiteral("all");
 }
 
+bool SearchController::soundcloudActive() const {
+  return m_soundcloud && m_soundcloud->connected() && !(m_offline && m_offline->offline());
+}
+
 void SearchController::search(const QString &query, const QString &filter) {
   m_requestId = 0;
+  ++m_soundcloudRequestId;
   m_query = query.simplified();
   m_filter = normalizedFilter(filter);
   m_sections.clear();
+  m_soundcloudSections.clear();
   m_errorMessage.clear();
+  m_soundcloudError.clear();
   m_loading = false;
+  m_soundcloudLoading = false;
 
   if (m_query.isEmpty()) {
     emit stateChanged();
@@ -67,6 +78,26 @@ void SearchController::search(const QString &query, const QString &filter) {
     emit stateChanged();
     return;
   }
+
+  // Launch SoundCloud search in parallel whenever connected (except videos-only filter).
+  if (soundcloudActive() && m_filter != QStringLiteral("videos")) {
+    const quint64 scId = m_soundcloudRequestId;
+    m_soundcloudLoading = true;
+    m_soundcloud->search(m_query, m_filter,
+                         [self = QPointer(this), scId](const QJsonObject &result, const QString &error) {
+      if (!self || self->m_soundcloudRequestId != scId)
+        return;
+      self->m_soundcloudLoading = false;
+      if (!error.isEmpty()) {
+        self->m_soundcloudError = error;
+      } else {
+        self->m_soundcloudError.clear();
+        self->m_soundcloudSections = result.value(QStringLiteral("sections")).toArray().toVariantList();
+      }
+      emit self->stateChanged();
+    });
+  }
+
   if (m_source && m_source->apple()) {
     // The high bit keeps these ids apart from YouTubeCatalog's request counter.
     const quint64 id = (quint64{1} << 63) | ++m_appleRequests;
@@ -82,7 +113,8 @@ void SearchController::search(const QString &query, const QString &filter) {
     return;
   }
   if (!m_auth->isSignedIn()) {
-    m_errorMessage = tr("Sign in to search YouTube Music.");
+    if (!m_soundcloudLoading)
+      m_errorMessage = tr("Sign in to search YouTube Music.");
     emit stateChanged();
     return;
   }
@@ -101,6 +133,18 @@ void SearchController::setAppleMusic(AppleMusic *appleMusic, CatalogSource *sour
   connect(source, &CatalogSource::changed, this, &SearchController::retry);
 }
 
+void SearchController::setSoundCloud(SoundCloud *soundcloud) {
+  m_soundcloud = soundcloud;
+  if (m_soundcloud) {
+    connect(m_soundcloud, &SoundCloud::changed, this, [this] {
+      if (!m_query.isEmpty())
+        retry();
+      else
+        emit stateChanged();
+    });
+  }
+}
+
 void SearchController::retry() {
   if (!m_query.isEmpty())
     search(m_query, m_filter);
@@ -108,11 +152,15 @@ void SearchController::retry() {
 
 void SearchController::clear() {
   m_requestId = 0;
+  ++m_soundcloudRequestId;
   m_sections.clear();
+  m_soundcloudSections.clear();
   m_errorMessage.clear();
+  m_soundcloudError.clear();
   m_query.clear();
   m_filter = QStringLiteral("all");
   m_loading = false;
+  m_soundcloudLoading = false;
   emit stateChanged();
 }
 

@@ -295,6 +295,13 @@ apple_music_bundle = custom_target('Apple Music provider bundle',
     '--', 'esbuild', source_root / 'providers/apple-music/src/runtime.js', '--bundle',
     '--platform=browser', '--format=iife', '--target=es2023',
     '--legal-comments=none', '--outfile=' + meson.current_build_dir() / 'apple-music-provider.js'])
+soundcloud_bundle = custom_target('SoundCloud provider bundle',
+  input: files(soundcloud_sources + ['providers/youtube/package-lock.json']),
+  output: 'soundcloud-provider.js',
+  command: [npm, '--prefix', source_root / 'providers/youtube', 'exec', '--offline',
+    '--', 'esbuild', source_root / 'providers/soundcloud/src/runtime.js', '--bundle',
+    '--platform=browser', '--format=iife', '--target=es2023',
+    '--legal-comments=none', '--outfile=' + meson.current_build_dir() / 'soundcloud-provider.js'])
 youtube_bytecode = custom_target('YouTube provider bytecode', input: youtube_bundle,
   output: 'youtube-provider.qjc',
   command: [qjsc, '-b', '-C', '-n', 'youtube-provider.js', '-o', '@OUTPUT@', '@INPUT@'])
@@ -307,9 +314,12 @@ qobuz_bytecode = custom_target('Qobuz provider bytecode', input: qobuz_bundle,
 apple_music_bytecode = custom_target('Apple Music provider bytecode', input: apple_music_bundle,
   output: 'apple-music-provider.qjc',
   command: [qjsc, '-b', '-C', '-n', 'apple-music-provider.js', '-o', '@OUTPUT@', '@INPUT@'])
+soundcloud_bytecode = custom_target('SoundCloud provider bytecode', input: soundcloud_bundle,
+  output: 'soundcloud-provider.qjc',
+  command: [qjsc, '-b', '-C', '-n', 'soundcloud-provider.js', '-o', '@OUTPUT@', '@INPUT@'])
 
 provider_resources = custom_target('provider resources',
-  input: [youtube_bytecode, po_bytecode, po_bundle[1], qobuz_bytecode, apple_music_bytecode],
+  input: [youtube_bytecode, po_bytecode, po_bundle[1], qobuz_bytecode, apple_music_bytecode, soundcloud_bytecode],
   output: 'qrc_provider_resources.cpp',
   command: [python, files('scripts/meson-rcc.py'), '--rcc', rcc,
     '--name', 'provider_resources', '--prefix', '/providers',

@@ -28,6 +28,7 @@
 class AppleMusic;
 class AuthManager;
 class HomeController;
+class SoundCloud;
 class YouTubeProvider;
 
 // Saves albums and playlists to the account library: YouTube Music for YouTube ids,
@@ -45,6 +46,7 @@ public:
   Q_INVOKABLE bool saved(const QVariantMap &detail) const;
   Q_INVOKABLE bool busy(const QVariantMap &detail) const;
   Q_INVOKABLE void toggle(const QVariantMap &detail);
+  void setSoundCloud(SoundCloud *soundcloud);
 
 signals:
   void changed();
@@ -67,6 +69,7 @@ private:
   YouTubeProvider *m_provider;
   AuthManager *m_auth;
   AppleMusic *m_appleMusic;
+  SoundCloud *m_soundcloud{nullptr};
   HomeController *m_home;
   QHash<QString, bool> m_saved;
   QSet<QString> m_busy;

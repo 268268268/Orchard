@@ -27,6 +27,8 @@
     <file alias="app/qml/components/settings/LocalApi.qml">../app/qml/components/settings/LocalApi.qml</file>
     <file alias="app/qml/components/settings/AppleMusic.qml">../app/qml/components/settings/AppleMusic.qml</file>
     <file alias="app/qml/components/settings/AppleMusicForm.ui.qml">../app/qml/components/settings/AppleMusicForm.ui.qml</file>
+    <file alias="app/qml/components/settings/SoundCloud.qml">../app/qml/components/settings/SoundCloud.qml</file>
+    <file alias="app/qml/components/settings/SoundCloudForm.ui.qml">../app/qml/components/settings/SoundCloudForm.ui.qml</file>
     <file alias="app/qml/components/settings/Qobuz.qml">../app/qml/components/settings/Qobuz.qml</file>
     <file alias="app/qml/components/settings/Spotify.qml">../app/qml/components/settings/Spotify.qml</file>
     <file alias="app/qml/components/ExplicitBadge.qml">../app/qml/components/ExplicitBadge.qml</file>
