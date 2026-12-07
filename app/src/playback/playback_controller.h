@@ -53,6 +53,7 @@ class AppleMusic;
 class AppleMusicStreams;
 class CatalogSource;
 class SoundCloud;
+class SoundCloudHlsProxy;
 
 class PlaybackController final : public QObject {
   Q_OBJECT
@@ -377,6 +378,7 @@ private:
   void prepareSoundCloudTrack();
   bool requestSoundCloudAutoplay(const QString &seed, bool mix);
   SoundCloud *m_soundcloud{nullptr};
+  SoundCloudHlsProxy *m_scHlsProxy{nullptr};
   quint64 m_soundcloudRequestToken{0};
   // playback_offline.cpp
   QString downloadedFileFor(const QVariantMap &track) const;

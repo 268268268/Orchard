@@ -11,6 +11,7 @@
 
 #include "playback_controller.h"
 #include "playback_helpers.h"
+#include "soundcloud_hls_proxy.h"
 #include "integrations/soundcloud.h"
 
 #include <QJsonArray>
@@ -32,10 +33,17 @@ int estimateSoundCloudBitrate(const QString &preset, const QString &mime) {
     return 64000;
   return 128000;
 }
+
+bool isHlsStream(const QJsonObject &result, const QUrl &url) {
+  return result.value(QStringLiteral("protocol")).toString() == QStringLiteral("hls") ||
+         url.path().endsWith(QStringLiteral(".m3u8"), Qt::CaseInsensitive);
+}
 } // namespace
 
 void PlaybackController::setSoundCloud(SoundCloud *soundcloud) {
   m_soundcloud = soundcloud;
+  if (m_soundcloud && !m_scHlsProxy)
+    m_scHlsProxy = new SoundCloudHlsProxy(this);
 }
 
 void PlaybackController::startSoundCloudTrack() {
@@ -43,6 +51,9 @@ void PlaybackController::startSoundCloudTrack() {
     fail(tr("SoundCloud is unavailable."));
     return;
   }
+  if (!m_scHlsProxy)
+    m_scHlsProxy = new SoundCloudHlsProxy(this);
+
   const quint64 generation = ++m_generation;
   const quint64 token = ++m_soundcloudRequestToken;
   const QString expectedId = m_track.value(QStringLiteral("id")).toString();
@@ -63,36 +74,64 @@ void PlaybackController::startSoundCloudTrack() {
       self->fail(tr("SoundCloud returned an invalid audio stream."));
       return;
     }
-    self->m_proxy->clear();
-    self->applyStreamQuality();
+
     const QString preset = result.value(QStringLiteral("preset")).toString();
     const QString mime = result.value(QStringLiteral("mimeType")).toString();
-    self->m_track.insert(QStringLiteral("bitrate"), estimateSoundCloudBitrate(preset, mime));
-    if (result.value(QStringLiteral("snipped")).toBool())
-      self->m_track.insert(QStringLiteral("snipped"), true);
+    const bool snipped = result.value(QStringLiteral("snipped")).toBool();
 
-    self->m_audioEngineOutput.setSurround(self->m_player, false);
-    self->m_player->setSource(streamUrl);
-    if (self->m_resumePaused) {
-      self->m_player->pause();
-      self->m_loading = false;
-      self->m_resumePaused = false;
+    const auto startUrl = [self, generation, token, expectedId, preset, mime, snipped](const QUrl &playUrl) {
+      if (!self || self->m_generation != generation || self->m_soundcloudRequestToken != token ||
+          self->m_track.value(QStringLiteral("id")).toString() != expectedId)
+        return;
+      self->m_proxy->clear();
+      self->applyStreamQuality();
+      self->m_track.insert(QStringLiteral("bitrate"), estimateSoundCloudBitrate(preset, mime));
+      if (snipped)
+        self->m_track.insert(QStringLiteral("snipped"), true);
+
+      self->m_audioEngineOutput.setSurround(self->m_player, false);
+      self->m_player->setSource(playUrl);
+      if (self->m_resumePaused) {
+        self->m_player->pause();
+        self->m_loading = false;
+        self->m_resumePaused = false;
+      } else {
+        self->m_player->play();
+      }
+      self->applyPendingResume();
+      self->m_restoringPlayback = false;
+      self->savePlaybackState();
+      if (self->m_persistenceEnabled && self->playing())
+        self->m_persistTimer.start();
+      emit self->stateChanged();
+      self->updateSystemMedia();
+    };
+
+    if (isHlsStream(result, streamUrl) && self->m_scHlsProxy) {
+      self->m_scHlsProxy->openPlaylist(
+          streamUrl,
+          [self, generation, token, expectedId, startUrl](const QUrl &localUrl, const QString &proxyError) {
+        if (!self || self->m_generation != generation || self->m_soundcloudRequestToken != token ||
+            self->m_track.value(QStringLiteral("id")).toString() != expectedId)
+          return;
+        if (!proxyError.isEmpty() || !localUrl.isValid()) {
+          self->fail(proxyError.isEmpty() ? tr("Could not open SoundCloud stream.") : proxyError);
+          return;
+        }
+        startUrl(localUrl);
+      });
     } else {
-      self->m_player->play();
+      startUrl(streamUrl);
     }
-    self->applyPendingResume();
-    self->m_restoringPlayback = false;
-    self->savePlaybackState();
-    if (self->m_persistenceEnabled && self->playing())
-      self->m_persistTimer.start();
-    emit self->stateChanged();
-    self->updateSystemMedia();
   });
 }
 
 void PlaybackController::prepareSoundCloudTrack() {
   if (!m_soundcloud || m_preparedTrack.isEmpty())
     return;
+  if (!m_scHlsProxy)
+    m_scHlsProxy = new SoundCloudHlsProxy(this);
+
   const quint64 token = ++m_preparedResolveToken;
   const QVariantMap track = m_preparedTrack;
   const QString expectedId = track.value(QStringLiteral("id")).toString();
@@ -110,12 +149,29 @@ void PlaybackController::prepareSoundCloudTrack() {
       return;
     const QString preset = result.value(QStringLiteral("preset")).toString();
     const QString mime = result.value(QStringLiteral("mimeType")).toString();
-    self->m_preparedBitrate = estimateSoundCloudBitrate(preset, mime);
-    self->m_nextProxy->clear();
-    self->m_audioEngineOutput.setSurround(self->m_nextPlayer, false);
-    self->m_nextPlayer->setSource(streamUrl);
-    self->m_nextPlayer->pause();
-    self->maybeStartCrossfade();
+
+    const auto preloadUrl = [self, token, expectedId, preset, mime](const QUrl &playUrl) {
+      if (!self || token != self->m_preparedResolveToken ||
+          self->m_preparedTrack.value(QStringLiteral("id")).toString() != expectedId)
+        return;
+      self->m_preparedBitrate = estimateSoundCloudBitrate(preset, mime);
+      self->m_nextProxy->clear();
+      self->m_audioEngineOutput.setSurround(self->m_nextPlayer, false);
+      self->m_nextPlayer->setSource(playUrl);
+      self->m_nextPlayer->pause();
+      self->maybeStartCrossfade();
+    };
+
+    if (isHlsStream(result, streamUrl) && self->m_scHlsProxy) {
+      self->m_scHlsProxy->openPlaylist(
+          streamUrl,
+          [preloadUrl](const QUrl &localUrl, const QString &proxyError) {
+        if (proxyError.isEmpty() && localUrl.isValid())
+          preloadUrl(localUrl);
+      });
+    } else {
+      preloadUrl(streamUrl);
+    }
   });
 }
 

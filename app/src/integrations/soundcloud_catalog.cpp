@@ -17,39 +17,45 @@
 #include <QJsonArray>
 
 namespace {
-QString sessionKey(const QString &oauthToken, const QString &relayUrl, bool hideSnippets) {
+QString sessionKey(const QString &oauthToken, const QString &relayUrl,
+                   const QString &clientId, bool hideSnippets) {
   const QString raw = oauthToken + QLatin1Char('|') + relayUrl + QLatin1Char('|') +
-                      (hideSnippets ? QLatin1Char('1') : QLatin1Char('0'));
+                      clientId + QLatin1Char('|') + (hideSnippets ? QLatin1Char('1') : QLatin1Char('0'));
   return QString::fromLatin1(QCryptographicHash::hash(raw.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 } // namespace
 
-void SoundCloud::finishCall(quint64 requestId, const QJsonValue &result, const QString &error) {
-  if (auto callback = m_calls.take(requestId))
+void SoundCloud::finishCall(QHash<quint64, CallReply> &calls, quint64 requestId,
+                            const QJsonValue &result, const QString &error) {
+  if (auto callback = calls.take(requestId))
     callback(result, error);
 }
 
-void SoundCloud::configure(std::function<void(const QString &error)> done) {
-  const QString key = sessionKey(m_oauthToken, m_relayUrl, m_hideSnippets);
-  if (key == m_configuredFor) {
+void SoundCloud::configureRuntime(ProviderRuntime *runtime, QString &configuredKey,
+                                  QHash<quint64, CallReply> &calls,
+                                  std::function<void(const QString &error)> done) {
+  const QString key = sessionKey(m_oauthToken, m_relayUrl, m_clientId, m_hideSnippets);
+  if (key == configuredKey) {
     done({});
     return;
   }
-  const quint64 id = m_runtime->invoke(QStringLiteral("session.set"), QJsonObject{
+  const quint64 id = runtime->invoke(QStringLiteral("session.set"), QJsonObject{
       {QStringLiteral("oauthToken"), m_oauthToken},
       {QStringLiteral("relayUrl"), m_relayUrl},
+      {QStringLiteral("clientId"), m_clientId},
       {QStringLiteral("hideSnippets"), m_hideSnippets},
       {QStringLiteral("enabled"), true},
   });
-  m_calls.insert(id, [this, key, done](const QJsonValue &, const QString &error) {
+  calls.insert(id, [&configuredKey, key, done](const QJsonValue &, const QString &error) {
     if (error.isEmpty())
-      m_configuredFor = key;
+      configuredKey = key;
     done(error);
   });
 }
 
 void SoundCloud::call(const QString &method, const QJsonObject &payload, CallReply done) {
-  configure([this, method, payload, done = std::move(done)](const QString &configureError) {
+  configureRuntime(m_runtime, m_configuredFor, m_calls,
+                   [this, method, payload, done = std::move(done)](const QString &configureError) {
     if (!configureError.isEmpty()) {
       done({}, configureError);
       return;
@@ -58,6 +64,28 @@ void SoundCloud::call(const QString &method, const QJsonObject &payload, CallRep
     m_calls.insert(id, [done](const QJsonValue &result, const QString &error) {
       const QJsonObject failure = result.toObject().value(QStringLiteral("error")).toObject();
       if (!error.isEmpty() || failure.isEmpty()) {
+        done(error.isEmpty() ? result : QJsonValue(), error);
+        return;
+      }
+      done({}, failure.value(QStringLiteral("message")).toString());
+    });
+  });
+}
+
+void SoundCloud::callStream(const QString &method, const QJsonObject &payload, CallReply done) {
+  configureRuntime(m_streamRuntime, m_streamConfiguredFor, m_streamCalls,
+                   [this, method, payload, done = std::move(done)](const QString &configureError) {
+    if (!configureError.isEmpty()) {
+      done({}, configureError);
+      return;
+    }
+    const quint64 id = m_streamRuntime->invoke(method, payload);
+    m_streamCalls.insert(id, [this, done](const QJsonValue &result, const QString &error) {
+      const QJsonObject obj = result.toObject();
+      const QJsonObject failure = obj.value(QStringLiteral("error")).toObject();
+      if (!error.isEmpty() || failure.isEmpty()) {
+        if (error.isEmpty())
+          cacheClientId(obj.value(QStringLiteral("clientId")).toString());
         done(error.isEmpty() ? result : QJsonValue(), error);
         return;
       }
@@ -91,8 +119,8 @@ void SoundCloud::detail(const QString &browseId, PageReply done) {
 }
 
 void SoundCloud::stream(const QJsonObject &track, PageReply done) {
-  call(QStringLiteral("playback.stream"), {{QStringLiteral("track"), track}},
-       [done](const QJsonValue &result, const QString &error) { done(result.toObject(), error); });
+  callStream(QStringLiteral("playback.stream"), {{QStringLiteral("track"), track}},
+             [done](const QJsonValue &result, const QString &error) { done(result.toObject(), error); });
 }
 
 void SoundCloud::upNext(const QString &seed, PageReply done) {

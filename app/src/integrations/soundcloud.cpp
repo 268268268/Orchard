@@ -29,6 +29,7 @@ constexpr auto kKeychainService = "dev.sfg.orchard";
 constexpr auto kKeychainEntry = "soundcloud-session";
 constexpr auto kRelayKey = "soundcloud/relayUrl";
 constexpr auto kHideSnippetsKey = "soundcloud/hideSnippets";
+constexpr auto kClientIdKey = "soundcloud/clientId";
 
 QString helperPath() {
 #ifdef Q_OS_WIN
@@ -45,11 +46,16 @@ QString SoundCloud::defaultRelayUrl() {
 
 SoundCloud::SoundCloud(QObject *parent, bool restore)
     : QObject(parent),
-      m_runtime(new ProviderRuntime(orchard::provider::soundcloudBundle(), this)) {
+      m_runtime(new ProviderRuntime(orchard::provider::soundcloudBundle(), this)),
+      m_streamRuntime(new ProviderRuntime(orchard::provider::soundcloudBundle(), this)) {
   connect(m_runtime, &ProviderRuntime::invocationSucceeded, this,
-          [this](quint64 id, const QJsonValue &result) { finishCall(id, result, {}); });
+          [this](quint64 id, const QJsonValue &result) { finishCall(m_calls, id, result, {}); });
   connect(m_runtime, &ProviderRuntime::invocationFailed, this,
-          [this](quint64 id, const QString &error) { finishCall(id, {}, error); });
+          [this](quint64 id, const QString &error) { finishCall(m_calls, id, {}, error); });
+  connect(m_streamRuntime, &ProviderRuntime::invocationSucceeded, this,
+          [this](quint64 id, const QJsonValue &result) { finishCall(m_streamCalls, id, result, {}); });
+  connect(m_streamRuntime, &ProviderRuntime::invocationFailed, this,
+          [this](quint64 id, const QString &error) { finishCall(m_streamCalls, id, {}, error); });
 
   QSettings settings;
   if (settings.contains(QString::fromLatin1(kRelayKey)))
@@ -57,6 +63,7 @@ SoundCloud::SoundCloud(QObject *parent, bool restore)
   else
     m_relayUrl = defaultRelayUrl();
   m_hideSnippets = settings.value(QString::fromLatin1(kHideSnippetsKey), false).toBool();
+  m_clientId = settings.value(QString::fromLatin1(kClientIdKey)).toString().trimmed();
 
   if (restore)
     restoreSession();
@@ -99,6 +106,7 @@ void SoundCloud::setRelayUrl(const QString &url) {
     return;
   m_relayUrl = trimmed;
   m_configuredFor.clear();
+  m_streamConfiguredFor.clear();
   QSettings().setValue(QString::fromLatin1(kRelayKey), m_relayUrl);
   emit changed();
 }
@@ -112,6 +120,7 @@ void SoundCloud::setHideSnippets(bool hide) {
     return;
   m_hideSnippets = hide;
   m_configuredFor.clear();
+  m_streamConfiguredFor.clear();
   QSettings().setValue(QString::fromLatin1(kHideSnippetsKey), m_hideSnippets);
   emit changed();
 }
@@ -157,6 +166,14 @@ void SoundCloud::persistSession() {
   job->start();
 }
 
+void SoundCloud::cacheClientId(const QString &clientId) {
+  const QString clean = clientId.trimmed();
+  if (clean.size() != 32 || clean == m_clientId)
+    return;
+  m_clientId = clean;
+  QSettings().setValue(QString::fromLatin1(kClientIdKey), m_clientId);
+}
+
 void SoundCloud::verifyAccount() {
   if (m_oauthToken.isEmpty())
     return;
@@ -165,7 +182,9 @@ void SoundCloud::verifyAccount() {
       qWarning().noquote() << "SoundCloud account check failed:" << error;
       return;
     }
-    const QString name = result.toObject().value(QStringLiteral("username")).toString().trimmed();
+    const QJsonObject obj = result.toObject();
+    cacheClientId(obj.value(QStringLiteral("clientId")).toString());
+    const QString name = obj.value(QStringLiteral("username")).toString().trimmed();
     if (!name.isEmpty() && name != m_username) {
       m_username = name;
       persistSession();
@@ -208,6 +227,7 @@ void SoundCloud::saveToken(const QString &oauthToken) {
   m_oauthToken = token;
   m_username.clear();
   m_configuredFor.clear();
+  m_streamConfiguredFor.clear();
   m_libraryLoaded = false;
   setStatus(QStringLiteral("connected"));
   setMessage(tr("Connected to SoundCloud. Verifying account…"));
@@ -248,6 +268,7 @@ void SoundCloud::disconnectAccount() {
   m_oauthToken.clear();
   m_username.clear();
   m_configuredFor.clear();
+  m_streamConfiguredFor.clear();
   m_librarySections.clear();
   m_libraryError.clear();
   m_libraryLoading = false;

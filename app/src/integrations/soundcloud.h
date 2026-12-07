@@ -96,20 +96,29 @@ private:
   void verifyAccount();
   void runHelper(const QString &mode, std::function<void(const QJsonObject &)> done);
   void call(const QString &method, const QJsonObject &payload, CallReply done);
-  void configure(std::function<void(const QString &error)> done);
-  void finishCall(quint64 requestId, const QJsonValue &result, const QString &error);
+  void callStream(const QString &method, const QJsonObject &payload, CallReply done);
+  void configureRuntime(ProviderRuntime *runtime, QString &configuredKey,
+                        QHash<quint64, CallReply> &calls,
+                        std::function<void(const QString &error)> done);
+  void finishCall(QHash<quint64, CallReply> &calls, quint64 requestId,
+                  const QJsonValue &result, const QString &error);
+  void cacheClientId(const QString &clientId);
 
   ProviderRuntime *m_runtime;
+  ProviderRuntime *m_streamRuntime;
   QProcess *m_helper{nullptr};
   AuthSessionServer *m_helperServer{nullptr};
   QJsonObject m_helperResult;
   std::function<void(const QJsonObject &)> m_helperDone;
   QString m_oauthToken;
   QString m_username;
+  QString m_clientId;
   QString m_relayUrl;
   bool m_hideSnippets{false};
   QString m_configuredFor;
+  QString m_streamConfiguredFor;
   QHash<quint64, CallReply> m_calls;
+  QHash<quint64, CallReply> m_streamCalls;
   QString m_status{QStringLiteral("disconnected")};
   QString m_message;
   bool m_messageIsError{false};

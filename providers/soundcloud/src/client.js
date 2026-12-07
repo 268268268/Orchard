@@ -99,9 +99,18 @@ export function createSoundCloudClient({ fetchImpl, session }) {
           });
           if (!jsRes.ok) continue;
           const js = await jsRes.text();
-          const found = /client_id\s*:\s*"([a-zA-Z0-9]{32})"/.exec(js);
-          if (found?.[1]) {
-            discoveredClientId = found[1];
+          let foundId = '';
+          const fastIdx = js.indexOf('client_id:"');
+          if (fastIdx >= 0) {
+            const candidate = js.slice(fastIdx + 11, fastIdx + 43);
+            if (/^[a-zA-Z0-9]{32}$/.test(candidate)) foundId = candidate;
+          }
+          if (!foundId) {
+            const found = /client_id\s*:\s*"([a-zA-Z0-9]{32})"/.exec(js);
+            if (found?.[1]) foundId = found[1];
+          }
+          if (foundId) {
+            discoveredClientId = foundId;
             discoveredAt = Date.now();
             return discoveredClientId;
           }
@@ -241,12 +250,17 @@ export function createSoundCloudClient({ fetchImpl, session }) {
     cachedMeToken = '';
   }
 
+  function currentClientId() {
+    return discoveredClientId || String(currentSession().clientId || '').trim();
+  }
+
   return {
     get,
     send,
     all,
     me,
     discoverClientId,
+    currentClientId,
     oauthToken,
     relayUrl,
     hideSnippets,

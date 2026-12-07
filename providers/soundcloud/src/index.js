@@ -28,7 +28,8 @@ export function createSoundCloud({ fetchImpl, session }) {
       id: String(me.id),
       username: String(me.username || ''),
       permalink: String(me.permalink || ''),
-      avatar: String(me.avatar_url || '')
+      avatar: String(me.avatar_url || ''),
+      clientId: client.currentClientId()
     };
   }
 

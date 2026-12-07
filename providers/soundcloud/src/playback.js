@@ -56,11 +56,45 @@ export function createPlayback(client) {
     const trackId = trackNumericId(track);
     if (!trackId) throw new SoundCloudError(0, 'bad_id', 'Not a SoundCloud track.');
 
+    // Fast path: search/library items already carry the transcoding URL and authorization.
+    const directUrl = String(track?.scTranscodingUrl || '').trim();
+    const directPolicy = String(track?.policy || '').toUpperCase();
+    if (directUrl && directPolicy !== 'BLOCK' && !track?.geoblocked) {
+      try {
+        const query = track?.scTrackAuth ? { track_authorization: String(track.scTrackAuth) } : {};
+        const data = await client.get(directUrl, query);
+        if (data?.url) {
+          return {
+            id: `sc.tracks.${trackId}`,
+            soundcloudId: trackId,
+            url: data.url,
+            protocol: String(track.scProtocol || ''),
+            mimeType: String(track.scMimeType || ''),
+            preset: String(track.scPreset || ''),
+            duration: Number(track.durationSeconds) || 0,
+            snipped: Boolean(track.snipped),
+            viaRelay: false,
+            clientId: client.currentClientId()
+          };
+        }
+      } catch {
+        // Fall back to full track lookup if the cached transcoding expired.
+      }
+    }
+
+    // Geoblocked tracks with a relay go straight to the relay without wasting a direct lookup.
+    if ((directPolicy === 'BLOCK' || track?.geoblocked) && client.relayUrl()) {
+      try {
+        return await tryRelay(trackId);
+      } catch {
+        // Fall through to direct lookup.
+      }
+    }
+
     let resource = null;
     try {
       resource = await client.get(`/tracks/${encodeURIComponent(trackId)}`);
     } catch (error) {
-      // If direct lookup fails with 403/404 and relay is configured, try relay.
       if (client.relayUrl() && error instanceof SoundCloudError && [403, 404, 451].includes(error.status)) {
         return tryRelay(trackId);
       }
@@ -71,7 +105,6 @@ export function createPlayback(client) {
     const ranked = rankTranscodings(resource?.media?.transcodings || []);
     const hasFullDirect = ranked.some((t) => !t.snipped);
 
-    // Geoblocked tracks (policy === 'BLOCK') or missing streams fall back to the US relay.
     if ((policy === 'BLOCK' || ranked.length === 0 || (!hasFullDirect && policy !== 'SNIP')) && client.relayUrl()) {
       try {
         return await tryRelay(trackId);
@@ -109,7 +142,8 @@ export function createPlayback(client) {
           preset: chosen.preset || '',
           duration: (Number(resource.full_duration || resource.duration) || 0) / 1000,
           snipped: Boolean(chosen.snipped),
-          viaRelay: false
+          viaRelay: false,
+          clientId: client.currentClientId()
         };
       } catch (error) {
         lastError = error;

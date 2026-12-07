@@ -13,9 +13,9 @@ import { SoundCloudError } from './client.js';
 import { SOUNDCLOUD_SOURCE } from './ids.js';
 import { artist, playlist, track } from './normalize.js';
 
-const LIKES_PAGES = 10;
-const PLAYLIST_PAGES = 6;
-const FOLLOWINGS_PAGES = 6;
+const LIKES_PAGES = 4;
+const PLAYLIST_PAGES = 3;
+const FOLLOWINGS_PAGES = 3;
 
 export function createLibraryCatalog(client) {
   function mapTrack(raw) {
