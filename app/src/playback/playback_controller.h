@@ -380,6 +380,7 @@ private:
   SoundCloud *m_soundcloud{nullptr};
   SoundCloudHlsProxy *m_scHlsProxy{nullptr};
   quint64 m_soundcloudRequestToken{0};
+  quint64 m_soundcloudAutoplayToken{0};
   // playback_offline.cpp
   QString downloadedFileFor(const QVariantMap &track) const;
   void startDownloadedFile(const QString &path);

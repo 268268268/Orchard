@@ -59,17 +59,32 @@ void PlaybackController::startSoundCloudTrack() {
   const QString expectedId = m_track.value(QStringLiteral("id")).toString();
   m_request = 0;
 
+  SoundCloudHlsProxy::logLine(
+      QStringLiteral("[sc-play] START id=%1 title=%2 policy=%3 hasDirect=%4")
+          .arg(expectedId, m_track.value(QStringLiteral("title")).toString().left(40),
+               m_track.value(QStringLiteral("policy")).toString(),
+               m_track.value(QStringLiteral("scTranscodingUrl")).toString().isEmpty() ? QStringLiteral("0") : QStringLiteral("1")));
+
   m_soundcloud->stream(QJsonObject::fromVariantMap(sanitizeTrack(m_track)),
                        [self = QPointer(this), generation, token, expectedId](
                            const QJsonObject &result, const QString &error) {
     if (!self || self->m_generation != generation || self->m_soundcloudRequestToken != token ||
-        self->m_track.value(QStringLiteral("id")).toString() != expectedId)
+        self->m_track.value(QStringLiteral("id")).toString() != expectedId) {
+      SoundCloudHlsProxy::logLine(QStringLiteral("[sc-play] STALE stream reply id=%1").arg(expectedId));
       return;
+    }
     if (!error.isEmpty()) {
+      SoundCloudHlsProxy::logLine(QStringLiteral("[sc-play] STREAM ERROR id=%1 err=%2").arg(expectedId, error));
       self->fail(error);
       return;
     }
     const QUrl streamUrl(result.value(QStringLiteral("url")).toString());
+    SoundCloudHlsProxy::logLine(
+        QStringLiteral("[sc-play] RESOLVED id=%1 proto=%2 preset=%3 relay=%4 elapsed=%5ms")
+            .arg(expectedId, result.value(QStringLiteral("protocol")).toString(),
+                 result.value(QStringLiteral("preset")).toString(),
+                 result.value(QStringLiteral("viaRelay")).toBool() ? QStringLiteral("1") : QStringLiteral("0"))
+            .arg(self->m_startupTimer.elapsed()));
     if (!streamUrl.isValid() || streamUrl.scheme() != QStringLiteral("https")) {
       self->fail(tr("SoundCloud returned an invalid audio stream."));
       return;
@@ -90,6 +105,10 @@ void PlaybackController::startSoundCloudTrack() {
         self->m_track.insert(QStringLiteral("snipped"), true);
 
       self->m_audioEngineOutput.setSurround(self->m_player, false);
+      SoundCloudHlsProxy::logLine(
+          QStringLiteral("[sc-play] setSource id=%1 url=%2 elapsed=%3ms")
+              .arg(expectedId, playUrl.toString().left(90))
+              .arg(self->m_startupTimer.elapsed()));
       self->m_player->setSource(playUrl);
       if (self->m_resumePaused) {
         self->m_player->pause();
@@ -178,7 +197,7 @@ void PlaybackController::prepareSoundCloudTrack() {
 bool PlaybackController::requestSoundCloudAutoplay(const QString &seed, bool mix) {
   if (!m_soundcloud || seed.isEmpty())
     return false;
-  const quint64 requestId = (quint64{1} << 62) | ++m_soundcloudRequestToken;
+  const quint64 requestId = (quint64{1} << 62) | ++m_soundcloudAutoplayToken;
   m_mixRequest = mix;
   m_autoplayRequest = requestId;
   m_soundcloud->upNext(seed, [self = QPointer(this), requestId](const QJsonObject &result, const QString &error) {

@@ -19,6 +19,8 @@
 
 #include "output_health.h"
 #include "playback_controller.h"
+#include "playback_helpers.h"
+#include "soundcloud_hls_proxy.h"
 #include <QDebug>
 #include <cmath>
 
@@ -92,6 +94,8 @@ void PlaybackController::wirePlayer(QMediaPlayer *source) {
               return;
             }
             if (state == QMediaPlayer::PlayingState) {
+              if (isSoundCloudTrack(m_track))
+                SoundCloudHlsProxy::logLine(QStringLiteral("[sc-qt] PlayingState elapsed=%1ms").arg(m_startupTimer.elapsed()));
               m_loading = false;
               if (m_persistenceEnabled)
                 m_persistTimer.start();
@@ -114,6 +118,8 @@ void PlaybackController::wirePlayer(QMediaPlayer *source) {
               scheduleTrackEnd(source);
             if (source != m_player)
               return;
+            if (isSoundCloudTrack(m_track))
+              SoundCloudHlsProxy::logLine(QStringLiteral("[sc-qt] mediaStatus=%1 elapsed=%2ms").arg(int(status)).arg(m_startupTimer.elapsed()));
             if (status == QMediaPlayer::LoadedMedia ||
                 status == QMediaPlayer::BufferedMedia) {
               applyPendingResume();
@@ -128,6 +134,8 @@ void PlaybackController::wirePlayer(QMediaPlayer *source) {
               qInfo() << "Playback:" << (source == m_player ? "current" : "preload")
                       << "decoder error" << error << message;
             if (source == m_player) {
+              if (isSoundCloudTrack(m_track))
+                SoundCloudHlsProxy::logLine(QStringLiteral("[sc-qt] ERROR=%1 msg=%2").arg(int(error)).arg(message));
               const bool retryable = error == QMediaPlayer::ResourceError ||
                                      error == QMediaPlayer::NetworkError;
               scheduleStreamRecovery(retryable, message);
