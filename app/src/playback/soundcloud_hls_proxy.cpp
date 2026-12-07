@@ -62,6 +62,9 @@ QString extensionForUrl(const QUrl &url) {
 } // namespace
 
 void SoundCloudHlsProxy::logLine(const QString &line) {
+  static const bool enabled = qEnvironmentVariableIsSet("ORCHARD_SC_DEBUG");
+  if (!enabled)
+    return;
   const QString base = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
   if (base.isEmpty())
     return;
